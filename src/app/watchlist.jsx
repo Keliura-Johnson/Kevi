@@ -7,9 +7,9 @@ import {
     StyleSheet, Text, TouchableOpacity, View
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useTheme } from "../../context/ThemeContext";
-import { auth, db } from "../../firebaseConfig";
-import { getImageUrl, getMovieDetails } from "../services/tmbd";
+import { useTheme } from "../context/ThemeContext";
+import { auth, db } from "../firebaseConfig";
+import { getImageUrl, getMovieDetails } from "./services/tmbd";
 
 const SORT_OPTIONS = [
     { key: "recent", label: "Recently Added" },

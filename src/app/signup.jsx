@@ -443,7 +443,7 @@ export default function Signup() {
                             Check Your Email
                         </Text>
                         <Text style={styles.modalText}>
-                            We sent a verification link to {email}. Open the email, tap the link to verify your account, and return to Kevi.
+                            We sent a verification link to {email}. Open the email, tap the link to verify your account, and return to Kevi. Check Spamfolder too.
                         </Text>
 
                         <View style={{ flexDirection: 'row', gap: 12, marginTop: 10 }}>

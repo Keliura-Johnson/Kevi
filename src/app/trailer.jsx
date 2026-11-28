@@ -235,6 +235,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import {
     ActivityIndicator,
+    Linking,
     Modal,
     ScrollView,
     StyleSheet,
@@ -244,7 +245,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import YoutubePlayer from "react-native-youtube-iframe";
-import { getTVDetails, getTVSeasonDetails } from "../app/services/tmbd";
+import { getMovieDetails, getTVDetails, getTVSeasonDetails } from "../app/services/tmbd";
 import { useTheme } from "../context/ThemeContext";
 
 export default function TrailerScreen() {
@@ -258,15 +259,17 @@ export default function TrailerScreen() {
     const [showErrorModal, setShowErrorModal] = useState(false);
     const [playerKey, setPlayerKey] = useState(0);
 
+    const [details, setDetails] = useState(null);
     const [seasons, setSeasons] = useState([]);
     const [selectedSeason, setSelectedSeason] = useState(null);
     const [episodes, setEpisodes] = useState([]);
     const [loadingSeasons, setLoadingSeasons] = useState(false);
     const [loadingEpisodes, setLoadingEpisodes] = useState(false);
 
+    // Load media details (movie or TV) to get genre_ids and original_language
     useEffect(() => {
-        if (isTV && id) {
-            loadTVSeasons();
+        if (id) {
+            loadMediaDetails();
         }
     }, [id, isTV]);
 
@@ -276,23 +279,28 @@ export default function TrailerScreen() {
         }
     }, [selectedSeason]);
 
-    const loadTVSeasons = async () => {
+    const loadMediaDetails = async () => {
         try {
-            setLoadingSeasons(true);
+            if (isTV) {
+                setLoadingSeasons(true);
+                const data = await getTVDetails(id);
+                setDetails(data);
 
-            const data = await getTVDetails(id);
+                const validSeasons = (data.seasons || []).filter(
+                    (season) => season.season_number > 0
+                );
 
-            const validSeasons = (data.seasons || []).filter(
-                (season) => season.season_number > 0
-            );
+                setSeasons(validSeasons);
 
-            setSeasons(validSeasons);
-
-            if (validSeasons.length > 0) {
-                setSelectedSeason(validSeasons[0].season_number);
+                if (validSeasons.length > 0) {
+                    setSelectedSeason(validSeasons[0].season_number);
+                }
+            } else {
+                const data = await getMovieDetails(id);
+                setDetails(data);
             }
         } catch (error) {
-            console.log("Error loading seasons:", error);
+            console.log("Error loading media details:", error);
         } finally {
             setLoadingSeasons(false);
         }
@@ -321,26 +329,27 @@ export default function TrailerScreen() {
         setShowErrorModal(true);
     };
 
-    const handleWatchMovie = () => {
-        router.push({
-            pathname: "/watch",
-            params: {
-                id: String(id),
-                title: String(title),
-                type: "movie"
-            }
-        });
+    const checkIfAnime = () => {
+        const genreIds = details?.genres?.map((g) => g.id) || details?.genre_ids || [];
+        const originalLanguage = details?.original_language || "";
+        const isAnimation = Array.isArray(genreIds) && genreIds.includes(16);
+        const isJapanese = originalLanguage === "ja";
+        return isAnimation && isJapanese;
     };
 
     const handleWatchEpisode = (episode) => {
+        const isAnime = checkIfAnime();
+
         router.push({
             pathname: "/watch",
             params: {
                 id: String(id),
                 title: String(title),
                 type: "tv",
-                season: String(selectedSeason),
-                episode: String(episode.episode_number)
+                isTV: "true",
+                isAnime: String(isAnime),
+                season: String(selectedSeason || 1),
+                episode: String(episode?.episode_number || 1)
             }
         });
     };
@@ -394,23 +403,6 @@ export default function TrailerScreen() {
                     <Text style={styles.subtitle}>
                         Official Cinematic Trailer 2 • 4K HDR
                     </Text>
-
-                    {!isTV && (
-                        <TouchableOpacity
-                            style={styles.watchButton}
-                            onPress={handleWatchMovie}
-                        >
-                            <Ionicons
-                                name="play"
-                                size={19}
-                                color="#FFFFFF"
-                            />
-
-                            <Text style={styles.watchButtonText}>
-                                Watch Now
-                            </Text>
-                        </TouchableOpacity>
-                    )}
 
                     <View style={styles.platformsSection}>
                         <Text style={styles.platformsLabel}>
@@ -572,6 +564,7 @@ export default function TrailerScreen() {
                 )}
             </ScrollView>
 
+            {/* Error Fallback Modal */}
             <Modal
                 visible={showErrorModal}
                 transparent={true}
@@ -583,33 +576,29 @@ export default function TrailerScreen() {
                 <View style={styles.modalOverlay}>
                     <View style={styles.modalBox}>
                         <Ionicons
-                            name="cloud-offline-outline"
+                            name="alert-circle-outline"
                             size={40}
                             color="#7F56D9"
                             style={{ marginBottom: 16 }}
                         />
 
                         <Text style={styles.modalTitle}>
-                            Trailer Unavailable
+                            Trailer Playback Restricted
                         </Text>
 
                         <Text style={styles.modalText}>
-                            We couldn't load this trailer. Please
-                            check your internet connection and try
-                            again.
+                            The studio has restricted in-app playback for this trailer, or it isn't available in your region.
                         </Text>
 
                         <TouchableOpacity
                             style={styles.modalButton}
                             onPress={() => {
                                 setShowErrorModal(false);
-                                setPlayerKey(
-                                    (prev) => prev + 1
-                                );
+                                Linking.openURL(`https://www.youtube.com/watch?v=${videoKey}`);
                             }}
                         >
                             <Text style={styles.modalButtonText}>
-                                Try Again
+                                Open in YouTube
                             </Text>
                         </TouchableOpacity>
 
@@ -686,24 +675,6 @@ const getStyles = (colors, isDark) =>
             fontSize: 13,
             fontFamily: "Geist_400Regular",
             marginBottom: 20,
-        },
-
-        watchButton: {
-            width: "100%",
-            height: 52,
-            borderRadius: 14,
-            backgroundColor: "#7F56D9",
-            flexDirection: "row",
-            justifyContent: "center",
-            alignItems: "center",
-            gap: 9,
-            marginBottom: 24,
-        },
-
-        watchButtonText: {
-            color: "#FFFFFF",
-            fontSize: 15,
-            fontFamily: "Outfit_700Bold",
         },
 
         platformsSection: {
@@ -884,6 +855,7 @@ const getStyles = (colors, isDark) =>
             fontSize: 18,
             fontFamily: "Outfit_700Bold",
             marginBottom: 8,
+            textAlign: "center",
         },
 
         modalText: {

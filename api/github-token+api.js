@@ -9,7 +9,7 @@ export async function POST(request) {
             );
         }
 
-        const clientId = process.env.GITHUB_CLIENT_ID;
+        const clientId = process.env.GITHUB_CLIENT_ID || process.env.EXPO_PUBLIC_GITHUB_CLIENT_ID;
         const clientSecret = process.env.GITHUB_CLIENT_SECRET;
 
         if (!clientId || !clientSecret) {

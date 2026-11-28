@@ -20,7 +20,7 @@ const SECTIONS = [
     {
        title: "4. Movie Data & Content",
 
-        body: "Movie information, posters, ratings, and trailers displayed in Kevi are provided by The Movie Database (TMDB) and are used under their API terms. Movie and TV playback is provided through the NHD API, an external third-party streaming service. Kevi does not host or store the streamed video content. Trailer playback is provided via publicly available YouTube embeds."
+        body: "Movie information, posters, ratings, and trailers displayed in Kevi are provided by The Movie Database (TMDB) and are used under their API terms. Kevi does not host or store the streamed video content. Trailer playback is provided via publicly available YouTube embeds."
     },
     {
         title: "5. AI Recommendations",

@@ -1,16 +1,29 @@
+
+
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { doc, getDoc } from "firebase/firestore";
 import { useState } from "react";
 import {
-    ActivityIndicator, FlatList, Image, KeyboardAvoidingView,
-    Platform, StyleSheet, Text, TextInput, TouchableOpacity, View,
+    ActivityIndicator,
+    Alert,
+    FlatList,
+    Image,
+    KeyboardAvoidingView,
+    Platform,
+    StyleSheet,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useTheme } from "../../context/ThemeContext";
 import { auth, db } from "../../firebaseConfig";
 import { getAIMovieRecommendations } from "../services/ai";
 import { getImageUrl, searchMovies } from "../services/tmbd";
+
+const MAX_RECOMMENDATIONS = 10;
 
 const Ai = () => {
     const { colors, theme } = useTheme();
@@ -20,8 +33,6 @@ const Ai = () => {
     const [movies, setMovies] = useState([]);
     const [intro, setIntro] = useState("");
     const [loading, setLoading] = useState(false);
-    const [loadingMore, setLoadingMore] = useState(false);
-    const [hasMore, setHasMore] = useState(true);
 
     const getFavoriteGenres = async () => {
         try {
@@ -45,91 +56,90 @@ const Ai = () => {
             setLoading(true);
             setMovies([]);
             setIntro("");
-            setHasMore(true);
 
             const favoriteGenres = await getFavoriteGenres();
-            const aiResult = await getAIMovieRecommendations(prompt.trim(), favoriteGenres, []);
-
-            setIntro(aiResult.intro || "");
-
-            const aiMovies = (aiResult.movies || []).slice(0, 30);
-
-            const movieResults = await Promise.all(
-                aiMovies.map(async (movie) => {
-                    try {
-                        const { results } = await searchMovies(movie.title);
-                        if (!results || results.length === 0) return null;
-
-                        return { ...results[0], aiReason: movie.reason, aiYear: movie.year };
-                    } catch (error) {
-                        console.log(`TMDB search failed for ${movie.title}:`, error);
-                        return null;
-                    }
-                })
-            );
-
-            const filtered = movieResults.filter(Boolean);
-            setMovies(filtered);
-
-            if (filtered.length < 5) {
-                setHasMore(false);
-            }
-        } catch (error) {
-            console.log("AI recommendation error:", error);
-            setMovies([]);
-            setIntro(error?.message || "I couldn't generate recommendations right now. Please try again.");
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    const handleLoadMore = async () => {
-        if (loadingMore || loading || !hasMore || movies.length === 0) return;
-
-        try {
-            setLoadingMore(true);
-
-            const favoriteGenres = await getFavoriteGenres();
-            const existingTitles = movies.map((m) => m.title);
 
             const aiResult = await getAIMovieRecommendations(
                 prompt.trim(),
                 favoriteGenres,
-                existingTitles
+                []
             );
 
-            const aiMovies = aiResult.movies || [];
-
-            if (aiMovies.length === 0) {
-                setHasMore(false);
-                return;
-            }
+            const aiMovies = (aiResult.movies || []).slice(
+                0,
+                MAX_RECOMMENDATIONS
+            );
 
             const movieResults = await Promise.all(
                 aiMovies.map(async (movie) => {
                     try {
                         const { results } = await searchMovies(movie.title);
-                        if (!results || results.length === 0) return null;
 
-                        return { ...results[0], aiReason: movie.reason, aiYear: movie.year };
+                        if (!results || results.length === 0) {
+                            return null;
+                        }
+
+                        return {
+                            ...results[0],
+                            aiReason: movie.reason,
+                            aiYear: movie.year,
+                        };
                     } catch (error) {
+                        console.log(
+                            `TMDB search failed for ${movie.title}:`,
+                            error
+                        );
                         return null;
                     }
                 })
             );
 
-            const newMovies = movieResults.filter((item) => item && !movies.some((m) => m.id === item.id));
+            const uniqueMovies = [];
+            const seenIds = new Set();
 
-            if (newMovies.length === 0) {
-                setHasMore(false);
-            } else {
-                setMovies((prev) => [...prev, ...newMovies]);
+            for (const movie of movieResults) {
+                if (movie && !seenIds.has(movie.id)) {
+                    seenIds.add(movie.id);
+                    uniqueMovies.push(movie);
+                }
+
+                if (uniqueMovies.length >= MAX_RECOMMENDATIONS) {
+                    break;
+                }
             }
+
+            setMovies(uniqueMovies);
+            setIntro(
+                aiResult.intro ||
+                    (uniqueMovies.length
+                        ? "Here are some movies picked for you."
+                        : "I couldn't find matching movies. Try a different prompt.")
+            );
         } catch (error) {
-            console.log("Load more error:", error);
-            setHasMore(false);
+            console.log("AI recommendation error:", error);
+
+            setMovies([]);
+
+            if (
+                error?.code === "RATE_LIMIT" ||
+                error?.status === 429 ||
+                /429|rate.?limit|no more available request/i.test(
+                    error?.message || ""
+                )
+            ) {
+                setIntro("");
+                Alert.alert(
+                    "Request Limit Reached",
+                    "No more available request, try again later"
+                );
+            } else {
+                setIntro(
+                    error?.message ||
+                        "I couldn't generate recommendations right now. Please try again."
+                );
+            }
         } finally {
-            setLoadingMore(false);
+            setLoading(false);
         }
     };
 
@@ -138,7 +148,12 @@ const Ai = () => {
     const renderMovie = ({ item }) => (
         <TouchableOpacity
             activeOpacity={0.8}
-            onPress={() => router.push({ pathname: '/moviedetail', params: { id: item.id } })}
+            onPress={() =>
+                router.push({
+                    pathname: "/moviedetail",
+                    params: { id: item.id },
+                })
+            }
             style={styles.movieCard}
         >
             <Image
@@ -152,15 +167,25 @@ const Ai = () => {
                         <Text style={styles.movieTitle} numberOfLines={2}>
                             {item.title}
                         </Text>
+
                         <Text style={styles.movieSubtitle}>
-                            {item.release_date ? item.release_date.slice(0, 4) : item.aiYear} · Movie
+                            {item.release_date
+                                ? item.release_date.slice(0, 4)
+                                : item.aiYear}{" "}
+                            · Movie
                         </Text>
                     </View>
 
                     <View style={styles.ratingBadge}>
-                        <Ionicons name="star" size={13} color="#F5C518" />
+                        <Ionicons
+                            name="star"
+                            size={13}
+                            color="#F5C518"
+                        />
                         <Text style={styles.ratingText}>
-                            {item.vote_average ? item.vote_average.toFixed(1) : "N/A"}
+                            {item.vote_average
+                                ? item.vote_average.toFixed(1)
+                                : "N/A"}
                         </Text>
                     </View>
                 </View>
@@ -172,27 +197,20 @@ const Ai = () => {
         </TouchableOpacity>
     );
 
-    const renderFooter = () => {
-        if (!loadingMore) return null;
-        return (
-            <View style={{ paddingVertical: 20, alignItems: "center" }}>
-                <ActivityIndicator size="small" color="#7F56D9" />
-                <Text style={{ color: colors.textSecondary || "#8B859B", fontSize: 12, marginTop: 6 }}>
-                    Loading more picks...
-                </Text>
-            </View>
-        );
-    };
-
     return (
         <SafeAreaView style={styles.container} edges={["top"]}>
-            <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+            <KeyboardAvoidingView
+                style={{ flex: 1 }}
+                behavior={Platform.OS === "ios" ? "padding" : undefined}
+            >
                 <View style={{ flex: 1, paddingHorizontal: 18 }}>
-
-                    {/* Header */}
                     <View style={styles.header}>
                         <View style={styles.iconContainer}>
-                            <Ionicons name="sparkles" size={23} color="#7F56D9" />
+                            <Ionicons
+                                name="sparkles"
+                                size={23}
+                                color="#7F56D9"
+                            />
                         </View>
 
                         <View style={{ marginLeft: 12 }}>
@@ -205,7 +223,6 @@ const Ai = () => {
                         </View>
                     </View>
 
-                    {/* Input Box */}
                     <View style={styles.inputCard}>
                         <Text style={styles.inputCardTitle}>
                             What are you in the mood for?
@@ -216,84 +233,110 @@ const Ai = () => {
                                 value={prompt}
                                 onChangeText={setPrompt}
                                 placeholder="A mind-bending sci-fi with deep love"
-                                placeholderTextColor={colors.textSecondary || (isDark ? "#6E667D" : "#9E96B0")}
+                                placeholderTextColor={
+                                    colors.textSecondary ||
+                                    (isDark ? "#6E667D" : "#9E96B0")
+                                }
                                 multiline
                                 style={styles.textInput}
                             />
 
                             <TouchableOpacity
                                 onPress={handleAIRecommendation}
-                                disabled={loading}
+                                disabled={loading || !prompt.trim()}
                                 activeOpacity={0.8}
                                 style={[
                                     styles.submitButton,
-                                    { opacity: loading ? 0.5 : 1 }
+                                    {
+                                        opacity:
+                                            loading || !prompt.trim()
+                                                ? 0.5
+                                                : 1,
+                                    },
                                 ]}
                             >
-                                <Ionicons name="arrow-up" size={22} color="#FFFFFF" />
+                                <Ionicons
+                                    name="arrow-up"
+                                    size={22}
+                                    color="#FFFFFF"
+                                />
                             </TouchableOpacity>
                         </View>
                     </View>
 
-                    {/* Loading State */}
                     {loading && (
                         <View style={styles.loadingContainer}>
-                            <ActivityIndicator size="large" color="#7F56D9" />
+                            <ActivityIndicator
+                                size="large"
+                                color="#7F56D9"
+                            />
                             <Text style={styles.loadingText}>
                                 Finding movies for you...
                             </Text>
                         </View>
                     )}
 
-                    {/* AI Intro / Response Note */}
                     {!loading && intro !== "" && (
                         <View style={styles.introCard}>
-                            <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 7 }}>
-                                <Ionicons name="sparkles" size={16} color="#7F56D9" />
+                            <View
+                                style={{
+                                    flexDirection: "row",
+                                    alignItems: "center",
+                                    marginBottom: 7,
+                                }}
+                            >
+                                <Ionicons
+                                    name="sparkles"
+                                    size={16}
+                                    color="#7F56D9"
+                                />
                                 <Text style={styles.introTitle}>
                                     Kevi's picks
                                 </Text>
                             </View>
-                            <Text style={styles.introText}>
-                                {intro}
-                            </Text>
+
+                            <Text style={styles.introText}>{intro}</Text>
                         </View>
                     )}
 
-                    {/* Movie List */}
                     {!loading && movies.length > 0 && (
                         <View style={{ flex: 1, marginTop: 18 }}>
                             <Text style={styles.sectionTitle}>
                                 Recommended for you
                             </Text>
+
                             <FlatList
-                                data={movies}
+                                data={movies.slice(0, MAX_RECOMMENDATIONS)}
                                 renderItem={renderMovie}
-                                keyExtractor={(item, index) => `${item.id}-${index}`}
+                                keyExtractor={(item) => String(item.id)}
                                 showsVerticalScrollIndicator={false}
-                                onEndReached={handleLoadMore}
-                                onEndReachedThreshold={0.5}
-                                ListFooterComponent={renderFooter}
-                                contentContainerStyle={{ paddingBottom: 120 }}
+                                contentContainerStyle={{
+                                    paddingBottom: 120,
+                                }}
                             />
                         </View>
                     )}
 
-                    {/* Empty State */}
                     {!loading && movies.length === 0 && intro === "" && (
                         <View style={styles.emptyContainer}>
                             <View style={styles.emptyIconBox}>
-                                <Ionicons name="sparkles-outline" size={45} color="#7F56D9" />
+                                <Ionicons
+                                    name="sparkles-outline"
+                                    size={45}
+                                    color="#7F56D9"
+                                />
                             </View>
+
                             <Text style={styles.emptyTitle}>
                                 Your next movie is waiting
                             </Text>
+
                             <Text style={styles.emptySubtitle}>
-                                Tell Kevi what you're in the mood for{"\n"}and AI will find movies for you.
+                                Tell Kevi what you're in the mood for{"\n"}
+                                and AI will find movies for you.
                             </Text>
                         </View>
                     )}
-
                 </View>
             </KeyboardAvoidingView>
         </SafeAreaView>
@@ -306,7 +349,8 @@ const getStyles = (colors, isDark) =>
     StyleSheet.create({
         container: {
             flex: 1,
-            backgroundColor: colors.background || (isDark ? "#090315" : "#FFFFFF"),
+            backgroundColor:
+                colors.background || (isDark ? "#090315" : "#FFFFFF"),
         },
         header: {
             flexDirection: "row",
@@ -318,11 +362,13 @@ const getStyles = (colors, isDark) =>
             width: 42,
             height: 42,
             borderRadius: 13,
-            backgroundColor: colors.surface || (isDark ? "#160626" : "#F4F2F8"),
+            backgroundColor:
+                colors.surface || (isDark ? "#160626" : "#F4F2F8"),
             justifyContent: "center",
             alignItems: "center",
             borderWidth: 1,
-            borderColor: colors.border || (isDark ? "#412A6F" : "#E2DCEB"),
+            borderColor:
+                colors.border || (isDark ? "#412A6F" : "#E2DCEB"),
         },
         headerTitle: {
             color: colors.textPrimary || (isDark ? "#FFFFFF" : "#1A102A"),
@@ -336,11 +382,13 @@ const getStyles = (colors, isDark) =>
             fontFamily: "Geist_400Regular",
         },
         inputCard: {
-            backgroundColor: colors.surface || (isDark ? "#160626" : "#F4F2F8"),
+            backgroundColor:
+                colors.surface || (isDark ? "#160626" : "#F4F2F8"),
             borderRadius: 18,
             padding: 17,
             borderWidth: 1,
-            borderColor: colors.border || (isDark ? "#24103B" : "#E2DCEB"),
+            borderColor:
+                colors.border || (isDark ? "#24103B" : "#E2DCEB"),
         },
         inputCardTitle: {
             color: colors.textPrimary || (isDark ? "#FFFFFF" : "#1A102A"),
@@ -349,7 +397,8 @@ const getStyles = (colors, isDark) =>
             marginBottom: 11,
         },
         inputRow: {
-            backgroundColor: colors.background || (isDark ? "#090315" : "#FFFFFF"),
+            backgroundColor:
+                colors.background || (isDark ? "#090315" : "#FFFFFF"),
             borderRadius: 14,
             paddingLeft: 15,
             paddingRight: 7,
@@ -357,7 +406,8 @@ const getStyles = (colors, isDark) =>
             flexDirection: "row",
             alignItems: "center",
             borderWidth: 1,
-            borderColor: colors.border || (isDark ? "#24103B" : "#E2DCEB"),
+            borderColor:
+                colors.border || (isDark ? "#24103B" : "#E2DCEB"),
         },
         textInput: {
             flex: 1,
@@ -387,12 +437,14 @@ const getStyles = (colors, isDark) =>
             fontFamily: "Geist_400Regular",
         },
         introCard: {
-            backgroundColor: colors.surface || (isDark ? "#160626" : "#F4F2F8"),
+            backgroundColor:
+                colors.surface || (isDark ? "#160626" : "#F4F2F8"),
             borderRadius: 16,
             padding: 16,
             marginTop: 16,
             borderWidth: 1,
-            borderColor: colors.border || (isDark ? "#24103B" : "#E2DCEB"),
+            borderColor:
+                colors.border || (isDark ? "#24103B" : "#E2DCEB"),
         },
         introTitle: {
             color: colors.textPrimary || (isDark ? "#FFFFFF" : "#1A102A"),
@@ -401,7 +453,8 @@ const getStyles = (colors, isDark) =>
             marginLeft: 7,
         },
         introText: {
-            color: colors.textSecondary || (isDark ? "#C8C0D4" : "#4A4356"),
+            color:
+                colors.textSecondary || (isDark ? "#C8C0D4" : "#4A4356"),
             fontSize: 12,
             lineHeight: 18,
             fontFamily: "Geist_400Regular",
@@ -414,12 +467,14 @@ const getStyles = (colors, isDark) =>
         },
         movieCard: {
             flexDirection: "row",
-            backgroundColor: colors.surface || (isDark ? "#160626" : "#F4F2F8"),
+            backgroundColor:
+                colors.surface || (isDark ? "#160626" : "#F4F2F8"),
             borderRadius: 18,
             marginBottom: 16,
             padding: 12,
             borderWidth: 1,
-            borderColor: colors.border || (isDark ? "#24103B" : "#E2DCEB"),
+            borderColor:
+                colors.border || (isDark ? "#412A6F" : "#E2DCEB"),
             minHeight: 132,
         },
         posterImage: {
@@ -452,7 +507,8 @@ const getStyles = (colors, isDark) =>
         ratingBadge: {
             flexDirection: "row",
             alignItems: "center",
-            backgroundColor: colors.background || (isDark ? "#090315" : "#FFFFFF"),
+            backgroundColor:
+                colors.background || (isDark ? "#090315" : "#FFFFFF"),
             paddingHorizontal: 9,
             paddingVertical: 6,
             borderRadius: 9,
@@ -480,11 +536,13 @@ const getStyles = (colors, isDark) =>
             width: 90,
             height: 90,
             borderRadius: 28,
-            backgroundColor: colors.surface || (isDark ? "#160626" : "#F4F2F8"),
+            backgroundColor:
+                colors.surface || (isDark ? "#160626" : "#F4F2F8"),
             justifyContent: "center",
             alignItems: "center",
             borderWidth: 1,
-            borderColor: colors.border || (isDark ? "#412A6F" : "#E2DCEB"),
+            borderColor:
+                colors.border || (isDark ? "#412A6F" : "#E2DCEB"),
         },
         emptyTitle: {
             color: colors.textPrimary || (isDark ? "#FFFFFF" : "#1A102A"),

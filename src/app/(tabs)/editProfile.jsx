@@ -133,14 +133,17 @@ export default function EditProfile() {
                 encoding: FileSystem.EncodingType.Base64,
             });
 
+            const cloudName = process.env.EXPO_PUBLIC_CLOUDINARY_CLOUD_NAME;
+            const uploadPreset = process.env.EXPO_PUBLIC_CLOUDINARY_UPLOAD_PRESET;
+
             const response = await fetch(
-                "https://api.cloudinary.com/v1_1/scw2o59n/image/upload",
+                `https://api.cloudinary.com/v1_1/${cloudName}/image/upload`,
                 {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({
                         file: `data:image/jpeg;base64,${base64}`,
-                        upload_preset: "Keliura",
+                        upload_preset: uploadPreset,
                     }),
                 }
             );

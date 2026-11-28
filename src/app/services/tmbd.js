@@ -1,6 +1,6 @@
-const API_KEY = 'dad509a42948326ed8f98899575dc208';
-const BASE_URL = 'https://api.themoviedb.org/3';
-const IMAGE_BASE_URL = 'https://image.tmdb.org/t/p/w500';
+const API_KEY = process.env.EXPO_PUBLIC_TMDB_API_KEY;
+const BASE_URL = process.env.EXPO_PUBLIC_TMDB_BASE_URL || 'https://api.themoviedb.org/3';
+const IMAGE_BASE_URL = process.env.EXPO_PUBLIC_TMDB_IMAGE_BASE_URL || 'https://image.tmdb.org/t/p/w500';
 
 export const getTrending = async (page = 1) => {
     const res = await fetch(
@@ -93,6 +93,8 @@ export const getYouMightAlsoLike = async () => {
         return [];
     }
 };
+
+
 
 export const searchMovies = async (query, page = 1) => {
     const res = await fetch(

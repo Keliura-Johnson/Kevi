@@ -7,7 +7,6 @@
     "icon": "./assets/images/kevilogo.png",
     "scheme": "kevi",
     "userInterfaceStyle": "automatic",
-
     "ios": {
       "icon": "./assets/expo.icon",
       "bundleIdentifier": "com.keliura.Kevi",
@@ -15,7 +14,6 @@
         "ITSAppUsesNonExemptEncryption": false
       }
     },
-
     "android": {
       "adaptiveIcon": {
         "backgroundColor": "#7F56D9",
@@ -24,7 +22,6 @@
       "predictiveBackGestureEnabled": false,
       "package": "com.keliura.kevi",
       "googleServicesFile": "./google-services.json",
-
       "intentFilters": [
         {
           "action": "VIEW",
@@ -58,38 +55,55 @@
             }
           ]
         }
+      ],
+      "permissions": [
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
+        "android.permission.ACCESS_MEDIA_LOCATION",
+        "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.READ_MEDIA_VIDEO",
+        "android.permission.READ_MEDIA_AUDIO"
       ]
     },
-
     "web": {
       "output": "static",
       "favicon": "./assets/images/favicon.png"
     },
-
     "plugins": [
       "expo-router",
       [
         "expo-splash-screen",
         {
           "backgroundColor": "#090315",
-          "image": "./assets/images/splashscreen.png",
-          "resizeMode": "cover"
+          "image": "./assets/images/kevilogo.png",
+          "resizeMode": "contain",
+          "imageWidth": 200
         }
       ],
       "expo-font",
       "expo-web-browser",
-      "@react-native-google-signin/google-signin"
+      "@react-native-google-signin/google-signin",
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "Allow app to save downloaded movies to your phone's gallery.",
+          "savePhotosPermission": "Allow app to save downloaded movies to your phone's gallery.",
+          "isAccessMediaLocationEnabled": true
+        }
+      ],
+      "expo-sharing",
+      "expo-image",
+      "expo-video"
     ],
-
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
     },
-
     "extra": {
       "router": {},
       "eas": {
-        "projectId": "c0a9324f-650e-457f-a8c3-0fb650346620"
+        "projectId": "6c8cff31-86ad-4b1d-9ec3-ffb1279f29af"
       }
     }
   }

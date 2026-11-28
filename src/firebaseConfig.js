@@ -1,55 +1,50 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-
-import { initializeApp } from "firebase/app";
-
+import { initializeApp, getApp, getApps } from "firebase/app";
 import {
   getAuth,
   getReactNativePersistence,
-  initializeAuth
+  initializeAuth,
 } from "firebase/auth";
-
 import { getFirestore } from "firebase/firestore";
-
 import { getStorage } from "firebase/storage";
-
 import { getRemoteConfig } from "firebase/remote-config";
 
 const firebaseConfig = {
-    apiKey: "AIzaSyAKqM4FyT1Nuh-Mz1QTVuMP1lQds3CuSJA",
-    authDomain: "kevi-7c236.firebaseapp.com",
-    projectId: "kevi-7c236",
-    storageBucket: "kevi-7c236.firebasestorage.app",
-    messagingSenderId: "736111976625",
-    appId: "1:736111976625:web:b86d35e4d2a8ccb1880290",
-    measurementId: "G-MN4GEK0PYD"
+  apiKey: process.env.EXPO_PUBLIC_FIREBASE_API_KEY,
+  authDomain: process.env.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN,
+  projectId: process.env.EXPO_PUBLIC_FIREBASE_PROJECT_ID,
+  storageBucket: process.env.EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET,
+  messagingSenderId: process.env.EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID,
+  appId: process.env.EXPO_PUBLIC_FIREBASE_APP_ID,
+  measurementId: process.env.EXPO_PUBLIC_FIREBASE_MEASUREMENT_ID,
 };
 
-const app = initializeApp(firebaseConfig);
+const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 
 let auth;
 
 try {
-    auth = initializeAuth(app, {
-        persistence: getReactNativePersistence(AsyncStorage)
-    });
+  auth = initializeAuth(app, {
+    persistence: getReactNativePersistence(AsyncStorage),
+  });
 } catch (error) {
-    if (error.code === "auth/already-initialized") {
-        auth = getAuth(app);
-    } else {
-        throw error;
-    }
+  if (error.code === "auth/already-initialized") {
+    auth = getAuth(app);
+  } else {
+    throw error;
+  }
 }
 
-export { auth };
-
-export const db = getFirestore(app);
-
-export const storage = getStorage(app);
-
-export const remoteConfig = getRemoteConfig(app);
+const db = getFirestore(app);
+const storage = getStorage(app);
+const remoteConfig = getRemoteConfig(app);
 
 remoteConfig.defaultConfig = {
-    subscription_required: false
+  subscription_required: false,
 };
 
-remoteConfig.settings.minimumFetchIntervalMillis = 3600000;
+remoteConfig.settings = {
+  minimumFetchIntervalMillis: 3600000,
+};
+
+export { auth, db, storage, remoteConfig };
